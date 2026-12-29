@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from wls.channels import apply_awgn, noise_variance_from_eb_n0
 from wls.coding import conv_encode, viterbi_decode_hard
@@ -117,3 +118,8 @@ def test_zf_and_mmse_equalizers() -> None:
     # MMSE with positive noise shrinks deep fade (index 1 where |H|=0.1) less than ZF amplifies
     mmse_out = equalize_mmse(rx, h_freq, noise_variance=0.1)
     assert np.abs(mmse_out[1]) < np.abs(tx[1])
+
+    with pytest.raises(ValueError):
+        equalize_mmse(rx, h_freq, noise_variance=-0.1)
+    with pytest.raises(ValueError):
+        equalize_mmse(rx, h_freq, noise_variance=0.1, signal_power=0.0)

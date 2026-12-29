@@ -70,3 +70,19 @@ def test_apply_channel_noiseless_recovers_symbols() -> None:
     tx = np.array([1 + 0j, -1 + 0j, 0 + 1j, 0 - 1j], dtype=np.complex128)
     rx_eq, _ = apply_channel(tx, ChannelType.RAYLEIGH, noise_variance=0.0, rng=rng)
     np.testing.assert_allclose(rx_eq, tx, atol=1e-12)
+
+
+def test_channels_invalid_args() -> None:
+    rng = np.random.default_rng(1)
+    with pytest.raises(ValueError):
+        eb_n0_db_to_es_n0_db(10.0, 0)
+    with pytest.raises(ValueError):
+        eb_n0_db_to_snr_db(10.0, 0)
+    with pytest.raises(ValueError):
+        eb_n0_db_to_snr_db(10.0, 2, oversampling=0)
+    with pytest.raises(ValueError):
+        eb_n0_db_to_snr_db(10.0, 2, code_rate=1.5)
+    with pytest.raises(ValueError):
+        noise_variance_from_eb_n0(10.0, 2, symbol_energy=0.0)
+    with pytest.raises(ValueError):
+        apply_awgn(np.zeros(4, dtype=np.complex128), -1.0, rng)
