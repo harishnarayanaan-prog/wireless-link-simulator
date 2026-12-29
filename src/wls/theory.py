@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.integrate import quad
 from scipy.optimize import brentq
-from scipy.special import erfc
+from scipy.special import erfc, i0e
 
 from wls.channels import ChannelType
 from wls.modulation import ModulationScheme
@@ -59,10 +60,100 @@ def ber_mqam_awgn_approx(
     return res
 
 
+def ber_mqam_awgn_exact(
+    eb_n0_db: float | NDArray[np.float64],
+    m_order: int,
+) -> float | NDArray[np.float64]:
+    """Exact Gray-coded square M-QAM BER in AWGN (Cho & Yoon, 2002).
+
+    Computes the exact finite sum of Q-function terms over all m = log2(M)/2
+    bit positions of each independent sqrt(M)-PAM I/Q dimension.
+    """
+    if m_order < 4 or (m_order & (m_order - 1)) != 0:
+        raise ValueError(f"M must be a power of 2 >= 4, got {m_order}")
+    k = int(round(np.log2(m_order)))
+    if k % 2 != 0:
+        raise ValueError(f"Square M-QAM requires even log2(M), got M={m_order}")
+
+    sqrt_m = int(round(np.sqrt(m_order)))
+    m_bits = k // 2  # bits per PAM dimension
+    eb_n0_arr = np.asarray(eb_n0_db, dtype=np.float64)
+    eb_n0_lin = 10.0 ** (eb_n0_arr / 10.0)
+    scale = np.sqrt(3.0 * k * eb_n0_lin / (m_order - 1.0))
+
+    pb_total = np.zeros_like(eb_n0_lin, dtype=np.float64)
+    for j in range(1, m_bits + 1):
+        i_max = int((1.0 - 2.0 ** (-j)) * sqrt_m) - 1
+        pb_j = np.zeros_like(eb_n0_lin, dtype=np.float64)
+        for i in range(i_max + 1):
+            sign = -1.0 if (int(np.floor(i * (2 ** (j - 1)) / sqrt_m)) % 2 == 1) else 1.0
+            weight = (2 ** (j - 1)) - np.floor(i * (2 ** (j - 1)) / sqrt_m + 0.5)
+            pb_j = pb_j + sign * weight * (2.0 * np.asarray(q_func((2 * i + 1) * scale)))
+        pb_total = pb_total + pb_j / sqrt_m
+
+    res = pb_total / m_bits
+    if np.ndim(eb_n0_db) == 0:
+        return float(res)
+    return res
+
+
+def ber_bpsk_rician(
+    eb_n0_db: float | NDArray[np.float64],
+    rician_k_db: float = 0.0,
+    *,
+    rician_k_lin: float | None = None,
+) -> float | NDArray[np.float64]:
+    """Exact coherent BPSK BER in flat Rician fading via numerical integration.
+
+    Integrates Q(sqrt(2 * gamma_b) * r) against the Rician envelope PDF f_R(r)
+    with E[r^2] = 1, using exponentially scaled Bessel i0e for numerical stability.
+    """
+    k_lin = (10.0 ** (rician_k_db / 10.0)) if rician_k_lin is None else float(rician_k_lin)
+    if k_lin < 0.0:
+        raise ValueError(f"rician_k_lin must be >= 0, got {k_lin}")
+
+    eb_n0_arr = np.atleast_1d(np.asarray(eb_n0_db, dtype=np.float64))
+    out = np.empty_like(eb_n0_arr, dtype=np.float64)
+    sqrt_k = np.sqrt(k_lin)
+    sqrt_kp1 = np.sqrt(k_lin + 1.0)
+
+    for idx, eb_db in enumerate(eb_n0_arr):
+        eb_lin = 10.0 ** (eb_db / 10.0)
+        sqrt_2eb = np.sqrt(2.0 * eb_lin)
+
+        def _integrand(r: float, s2eb: float = sqrt_2eb) -> float:
+            q_val = 0.5 * float(erfc(s2eb * r / np.sqrt(2.0)))
+            exponent = -((sqrt_kp1 * r - sqrt_k) ** 2)
+            bessel = float(i0e(2.0 * r * sqrt_k * sqrt_kp1))
+            pdf = 2.0 * (k_lin + 1.0) * r * np.exp(exponent) * bessel
+            return q_val * pdf
+
+        # Concentrate integration around the peak r0 = sqrt(K/(K+1)) within +-12 sigma
+        r0 = sqrt_k / sqrt_kp1
+        sigma_r = 1.0 / (np.sqrt(2.0) * sqrt_kp1)
+        lower = max(0.0, r0 - 12.0 * sigma_r)
+        upper = r0 + 12.0 * sigma_r
+        val, _ = quad(
+            _integrand,
+            lower,
+            upper,
+            points=[r0] if lower < r0 < upper else None,
+            epsabs=1e-12,
+            epsrel=1e-10,
+            limit=200,
+        )
+        out[idx] = val
+
+    if np.ndim(eb_n0_db) == 0:
+        return float(out[0])
+    return out
+
+
 def theoretical_ber(
     eb_n0_db: float | NDArray[np.float64],
     scheme: ModulationScheme | str,
     channel: ChannelType | str = ChannelType.AWGN,
+    rician_k_db: float = 0.0,
 ) -> float | NDArray[np.float64]:
     """Return theoretical BER for supported (modulation, channel) pairs."""
     mod = ModulationScheme(scheme)
@@ -70,9 +161,11 @@ def theoretical_ber(
     if ch == ChannelType.AWGN:
         if mod in (ModulationScheme.BPSK, ModulationScheme.QPSK):
             return ber_bpsk_awgn(eb_n0_db)
-        return ber_mqam_awgn_approx(eb_n0_db, mod.order)
+        return ber_mqam_awgn_exact(eb_n0_db, mod.order)
     if ch == ChannelType.RAYLEIGH and mod == ModulationScheme.BPSK:
         return ber_bpsk_rayleigh(eb_n0_db)
+    if ch == ChannelType.RICIAN and mod == ModulationScheme.BPSK:
+        return ber_bpsk_rician(eb_n0_db, rician_k_db=rician_k_db)
     raise ValueError(
         f"Closed-form BER not registered for ({mod.value}, {ch.value})"
     )
