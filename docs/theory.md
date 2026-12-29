@@ -35,12 +35,28 @@ $$
 - **Assumptions:** Flat Rayleigh fading $h \sim \mathcal{CN}(0, 1)$ with $\mathbb{E}[|h|^2] = 1$, perfect channel state information (CSI) at the receiver, coherent detection.
 - **Validity:** Exact for all $\gamma_b > 0$.
 
-### Square $M$-QAM with Gray Mapping in AWGN (Approximation)
+### BPSK in Flat Rician Fading (Exact Numerical Integral)
+For flat Rician fading with Rice factor $K = 10^{K_{\text{dB}}/10}$ and normalized power $\mathbb{E}[|h|^2] = 1$, the instantaneous bit SNR $\gamma = |h|^2 \bar{\gamma}_b$ follows a non-central $\chi^2$ density (equivalently, envelope $r = |h| \ge 0$ follows a Rician PDF):
 $$
-P_b \approx \frac{4}{k}\left(1 - \frac{1}{\sqrt{M}}\right) Q\left(\sqrt{\frac{3k}{M - 1} \frac{E_b}{N_0}}\right), \qquad k = \log_2 M \in \{4, 6, \dots\}
+f_R(r) = 2(K + 1) r \exp\left(-K - (K + 1)r^2\right) I_0\left(2r\sqrt{K(K+1)}\right), \qquad r \ge 0
 $$
-- **Status:** **Approximation** (nearest-neighbor union bound; assumes at most 1 bit error per symbol error and counts only nearest-neighbor pairs).
-- **Validity:** Accurate at moderate-to-high $E_b/N_0$ (e.g., $P_b < 10^{-2}$). At low $E_b/N_0$ (0–4 dB for 16-QAM, 0–8 dB for 64-QAM), non-nearest-neighbor symbol errors and multi-bit symbol errors cause systematic deviation from exact simulation.
+$$
+P_b = \int_0^\infty Q\left(\sqrt{2\bar{\gamma}_b}\, r\right) f_R(r)\, dr
+$$
+- **Assumptions:** Flat Rician fading, perfect CSI, coherent detection. At $K = 0$, $f_R(r)$ reduces to Rayleigh and $P_b$ equals the closed-form Rayleigh BER. As $K \to \infty$, $f_R(r) \to \delta(r - 1)$ and $P_b$ approaches AWGN.
+
+### Square $M$-QAM with Gray Mapping in AWGN (Exact & Approximation)
+Because Gray-coded square $M$-QAM ($M = 2^k$, $k = 2m$) decomposes into two independent $\sqrt{M}$-PAM channels on I and Q with $m = k/2$ bits per dimension and minimum half-distance $d = \sqrt{\frac{3k}{2(M-1)} E_b}$, the **exact** BER (Cho & Yoon, 2002) is the average over all $m$ bit positions:
+$$
+P_b = \frac{1}{m}\sum_{j=1}^{m} P_b(j), \qquad P_b(j) = \frac{1}{\sqrt{M}} \sum_{i=0}^{(1 - 2^{-j})\sqrt{M} - 1} (-1)^{\lfloor i \cdot 2^{j-1} / \sqrt{M} \rfloor} \left(2^{j-1} - \left\lfloor \frac{i \cdot 2^{j-1}}{\sqrt{M}} + \frac{1}{2} \right\rfloor\right) \cdot 2 Q\left((2i + 1)\sqrt{\frac{3k}{M - 1}\frac{E_b}{N_0}}\right)
+$$
+- **Assumptions:** Coherent detection, perfect carrier/symbol sync, Gray-coded square $M$-QAM, AWGN, equiprobable symbols.
+- **Validity:** Exact for all $E_b/N_0 \in \mathbb{R}$ and even $k \ge 2$.
+- **Nearest-neighbor approximation (retained as `ber_mqam_awgn_approx`):**
+$$
+P_b \approx \frac{4}{k}\left(1 - \frac{1}{\sqrt{M}}\right) Q\left(\sqrt{\frac{3k}{M - 1} \frac{E_b}{N_0}}\right)
+$$
+  Accurate at high $E_b/N_0$, but underestimates BER at low $E_b/N_0$ (e.g., 0–5 dB for 64-QAM) where multi-bit and non-nearest-neighbor errors occur.
 
 ## 3. Shannon-Hartley Capacity
 

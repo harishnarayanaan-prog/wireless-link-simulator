@@ -19,7 +19,56 @@ Written **before** executing the verification sweep:
 
 ---
 
-## Verification Results
+## Phase 2 Verification Results (Exact Theory, Rician, OFDM, Coding)
+
+> **Supersedes earlier DEV sweep:** The initial Phase 1 sweep (76/87 = 87.4%, `seed=42`) used the nearest-neighbor M-QAM approximation and omitted Rician, OFDM, and coding tables; it is now designated **DEV**. The pre-registered Phase 2 sweep below uses a **new seed (`20261229`)**, exact Gray-coded $M$-QAM theory (`ber_mqam_awgn_exact`), numerical Rician integration (`ber_bpsk_rician`), OFDM overhead/multipath sweeps, and rate-1/2 $K=7$ Viterbi coding-gain sweeps.
+
+### 1. Single-Carrier Exact-Theory Verification Sweep (`seed=20261229`)
+
+**Overall:** **117 / 117 (100.0%)** grid points have exact theory inside the simulation's 95% Wilson CI (criterion: $\ge 90\%$; ~95% expected by chance for 95% CIs, 0 misses observed in this run):
+- `BPSK / AWGN`: 15/15
+- `QPSK / AWGN`: 15/15
+- `BPSK / Rayleigh`: 15/15
+- `BPSK / Rician (K=3 dB)`: 15/15
+- `BPSK / Rician (K=10 dB)`: 15/15
+- `16-QAM / AWGN` (exact): 19/19
+- `64-QAM / AWGN` (exact): 23/23
+
+### 2. OFDM Verification Sweep (QPSK, $N_{\text{fft}}=64$, $N_{\text{cp}}=16$, $N_{\text{pilots}}=8$, 448,000 bits/point)
+
+Documented CP + pilot overhead: **1.5490 dB**.
+
+| Eb/N0 (dB) | AWGN OFDM BER (95% CI) | SC Theory (Eb/N0 - Overhead) | In CI | Multipath Perfect CSI (95% CI) | Multipath LS Pilot (95% CI) |
+|---:|---|---|---|---:|---:|
+| 0 | 1.184e-01 [1.175e-01, 1.194e-01] | 1.184e-01 | PASS | 1.541e-01 [1.530e-01, 1.551e-01] | 2.510e-01 [2.497e-01, 2.522e-01] |
+| 2 | 6.790e-02 [6.717e-02, 6.864e-02] | 6.817e-02 | PASS | 1.091e-01 [1.082e-01, 1.100e-01] | 1.916e-01 [1.905e-01, 1.928e-01] |
+| 4 | 3.090e-02 [3.039e-02, 3.141e-02] | 3.038e-02 | MISS | 7.439e-02 [7.362e-02, 7.516e-02] | 1.370e-01 [1.360e-01, 1.380e-01] |
+| 6 | 8.866e-03 [8.596e-03, 9.145e-03] | 9.117e-03 | PASS | 4.766e-02 [4.704e-02, 4.829e-02] | 9.327e-02 [9.242e-02, 9.413e-02] |
+| 8 | 1.424e-03 [1.318e-03, 1.539e-03] | 1.479e-03 | PASS | 3.071e-02 [3.021e-02, 3.122e-02] | 6.169e-02 [6.099e-02, 6.240e-02] |
+| 10 | 9.375e-05 [6.936e-05, 1.267e-04] | 9.141e-05 | PASS | 1.878e-02 [1.838e-02, 1.918e-02] | 3.887e-02 [3.831e-02, 3.944e-02] |
+
+### 3. Convolutional Code (Rate 1/2, K=7, Hard-Decision Viterbi) over BPSK/AWGN
+
+$E_b/N_0$ is defined per **information bit** (`code_rate = 0.5` included in `noise_variance_from_eb_n0`; 20,000 information bits/point in 1,000-bit terminated blocks).
+
+| Eb/N0 (dB) | Uncoded Theory BER | Coded Sim BER | 95% Wilson CI |
+|---:|---:|---:|---|
+| 0 | 7.865e-02 | 3.518e-01 | [3.452e-01, 3.584e-01] |
+| 1 | 5.628e-02 | 2.581e-01 | [2.521e-01, 2.643e-01] |
+| 2 | 3.751e-02 | 1.244e-01 | [1.199e-01, 1.290e-01] |
+| 3 | 2.288e-02 | 4.225e-02 | [3.955e-02, 4.513e-02] |
+| 4 | 1.250e-02 | 4.350e-03 | [3.528e-03, 5.362e-03] |
+| 5 | 5.954e-03 | 1.050e-03 | [6.869e-04, 1.605e-03] |
+| 6 | 2.388e-03 | 0.000e+00 | [0.000e+00, 1.920e-04] |
+| 7 | 7.727e-04 | 1.500e-04 | [5.101e-05, 4.410e-04] |
+| 8 | 1.909e-04 | 0.000e+00 | [0.000e+00, 1.920e-04] |
+
+- **Measured coding gain at BER = $10^{-3}$:** **1.77 dB** (95% CI `[1.55, 2.00]` dB; uncoded = `6.77 dB`, coded = `5.00 dB`).
+- **BER = $10^{-4}$:** At 20,000 bits/point, coded BER is `[0, 1.920e-04]` at 6 dB and 8 dB (`3` errors at 7 dB: `1.500e-04 [5.101e-05, 4.410e-04]`), while uncoded reaches $10^{-4}$ at ~8.4 dB; a larger sample size is required to resolve the exact $10^{-4}$ crossing.
+
+---
+
+## Earlier DEV Verification Results (Superseded; `seed=42`, M-QAM Approx)
 
 **Overall:** **76 / 87 (87.4%)** grid points have closed-form theory inside the simulation's 95% Wilson CI (criterion: $\ge 90\%$ — missed overall due to the 64-QAM nearest-neighbor approximation at low $E_b/N_0$).
 - **Exact closed-form formulas (`BPSK AWGN`, `QPSK AWGN`, `BPSK Rayleigh`):** **42 / 45 (93.3%)** pass (15/15 BPSK AWGN, 13/15 QPSK AWGN, 14/15 BPSK Rayleigh), consistent with the expected ~95% coverage of 95% CIs.
