@@ -49,22 +49,54 @@ Documented CP + pilot overhead: **1.5490 dB**.
 
 ### 3. Convolutional Code (Rate 1/2, K=7, Hard-Decision Viterbi) over BPSK/AWGN
 
-$E_b/N_0$ is defined per **information bit** (`code_rate = 0.5` included in `noise_variance_from_eb_n0`; 20,000 information bits/point in 1,000-bit terminated blocks).
+$E_b/N_0$ is defined per **information bit**: `noise_variance_from_eb_n0(eb_n0_db, bits_per_symbol=1, code_rate=0.5)`, so each coded channel bit has energy $E_c = R \cdot E_b = 0.5 E_b$.
 
-| Eb/N0 (dB) | Uncoded Theory BER | Coded Sim BER | 95% Wilson CI |
-|---:|---:|---:|---|
-| 0 | 7.865e-02 | 3.518e-01 | [3.452e-01, 3.584e-01] |
-| 1 | 5.628e-02 | 2.581e-01 | [2.521e-01, 2.643e-01] |
-| 2 | 3.751e-02 | 1.244e-01 | [1.199e-01, 1.290e-01] |
-| 3 | 2.288e-02 | 4.225e-02 | [3.955e-02, 4.513e-02] |
-| 4 | 1.250e-02 | 4.350e-03 | [3.528e-03, 5.362e-03] |
-| 5 | 5.954e-03 | 1.050e-03 | [6.869e-04, 1.605e-03] |
-| 6 | 2.388e-03 | 0.000e+00 | [0.000e+00, 1.920e-04] |
-| 7 | 7.727e-04 | 1.500e-04 | [5.101e-05, 4.410e-04] |
-| 8 | 1.909e-04 | 0.000e+00 | [0.000e+00, 1.920e-04] |
+#### High-Sample Vectorised Sweep (2,000,000 Information Bits/Point; 1,000-bit Terminated Frames)
 
-- **Measured coding gain at BER = $10^{-3}$:** **1.77 dB** (95% CI `[1.55, 2.00]` dB; uncoded = `6.77 dB`, coded = `5.00 dB`).
-- **BER = $10^{-4}$:** At 20,000 bits/point, coded BER is `[0, 1.920e-04]` at 6 dB and 8 dB (`3` errors at 7 dB: `1.500e-04 [5.101e-05, 4.410e-04]`), while uncoded reaches $10^{-4}$ at ~8.4 dB; a larger sample size is required to resolve the exact $10^{-4}$ crossing.
+| Eb/N0 (dB) | Info Bits | Errors | Coded Sim BER | 95% Wilson CI | Uncoded Theory BER |
+|---:|---:|---:|---:|---|---:|
+| 0.0 | 2,000,000 | 736,940 | 3.685e-01 | [3.678e-01, 3.691e-01] | 7.865e-02 |
+| 1.0 | 2,000,000 | 499,087 | 2.495e-01 | [2.489e-01, 2.501e-01] | 5.628e-02 |
+| 2.0 | 2,000,000 | 227,326 | 1.137e-01 | [1.132e-01, 1.141e-01] | 3.751e-02 |
+| 3.0 | 2,000,000 | 61,882 | 3.094e-02 | [3.070e-02, 3.118e-02] | 2.288e-02 |
+| 4.0 | 2,000,000 | 9,857 | 4.929e-03 | [4.832e-03, 5.027e-03] | 1.250e-02 |
+| 4.5 | 2,000,000 | 3,768 | 1.884e-03 | [1.825e-03, 1.945e-03] | 8.794e-03 |
+| 5.0 | 2,000,000 | 1,151 | 5.755e-04 | [5.432e-04, 6.097e-04] | 5.954e-03 |
+| 5.5 | 2,000,000 | 304 | 1.520e-04 | [1.358e-04, 1.701e-04] | 3.862e-03 |
+| 6.0 | 2,000,000 | 60 | 3.000e-05 | [2.331e-05, 3.861e-05] | 2.388e-03 |
+| 6.5 | 2,000,000 | 7 | 3.500e-06 | [1.695e-06, 7.225e-06] | 1.400e-03 |
+| 7.0 | 2,000,000 | 7 | 3.500e-06 | [1.695e-06, 7.225e-06] | 7.727e-04 |
+| 7.5 | 2,000,000 | 2 | 1.000e-06 | [2.742e-07, 3.646e-06] | 3.988e-04 |
+
+- **Resolved coding gain at $\text{BER} = 10^{-3}$:** **2.02 dB** (95% CI `[1.99, 2.05]` dB; uncoded = `6.79 dB`, coded = `4.77 dB`).
+- **Resolved coding gain at $\text{BER} = 10^{-4}$:** **2.77 dB** (95% CI `[2.70, 2.84]` dB; uncoded = `8.40 dB`, coded = `5.63 dB`).
+
+---
+
+## 20-Seed Coverage Calibration (`scripts/run_calibration_and_coding.py`)
+
+To verify whether the 95% Wilson intervals are properly calibrated (and diagnose the single-seed `117/117` run), we pre-registered and ran the same 117-point grid across **20 independent seeds** (`base_seed = 5_000_000 + s * 10_000`, `max_bits = 2_000_000`, `min_errors = 100`, `2,340` strictly distinct point seeds; zero shared random streams).
+
+- **Pooled coverage (all 2,340 points):** **2,231 / 2,340 = 95.34%** (95% Wilson CI `[0.9441, 0.9612]`).
+- **Non-degenerate coverage ($N \cdot p_{\text{th}} \ge 5$, 2,020 points):** **1,918 / 2,020 = 94.95%** (95% Wilson CI `[0.9391, 0.9582]`).
+- **Standardized residuals $z = (\hat{p} - p_{\text{th}}) / \sqrt{p_{\text{th}}(1-p_{\text{th}})/N}$ ($N = 2,020$):**
+  - Mean: **`-0.0047`**
+  - Standard deviation: **`0.9967`**
+  - Normal Q-Q figure: [qq_calibration.png](figures/qq_calibration.png)
+- **Calibration verdict:** The 95% Wilson intervals are **well-calibrated**. The earlier single-seed `117/117` result reflected conservative coverage on ~16 low-error-count tail points ($N \cdot p_{\text{th}} < 5$) combined with a single-seed draw; across 20 independent seeds, coverage is `95.34%` overall and `94.95%` on non-degenerate points.
+
+| Seed Index | Base Seed | Covered / 117 | Fraction | Seed Index | Base Seed | Covered / 117 | Fraction |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 5000000 | 113 / 117 | 0.9658 | 10 | 5100000 | 109 / 117 | 0.9316 |
+| 1 | 5010000 | 115 / 117 | 0.9829 | 11 | 5110000 | 112 / 117 | 0.9573 |
+| 2 | 5020000 | 107 / 117 | 0.9145 | 12 | 5120000 | 114 / 117 | 0.9744 |
+| 3 | 5030000 | 113 / 117 | 0.9658 | 13 | 5130000 | 111 / 117 | 0.9487 |
+| 4 | 5040000 | 109 / 117 | 0.9316 | 14 | 5140000 | 109 / 117 | 0.9316 |
+| 5 | 5050000 | 111 / 117 | 0.9487 | 15 | 5150000 | 109 / 117 | 0.9316 |
+| 6 | 5060000 | 111 / 117 | 0.9487 | 16 | 5160000 | 111 / 117 | 0.9487 |
+| 7 | 5070000 | 112 / 117 | 0.9573 | 17 | 5170000 | 113 / 117 | 0.9658 |
+| 8 | 5080000 | 111 / 117 | 0.9487 | 18 | 5180000 | 111 / 117 | 0.9487 |
+| 9 | 5090000 | 115 / 117 | 0.9829 | 19 | 5190000 | 115 / 117 | 0.9829 |
 
 ---
 
